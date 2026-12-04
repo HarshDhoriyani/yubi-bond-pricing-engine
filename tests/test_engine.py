@@ -1,6 +1,6 @@
 import unittest
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from yubi_bond.conventions import coupon_schedule, year_fraction
 from yubi_bond.engine import price_bond, solve_yield
@@ -16,13 +16,38 @@ class ConventionTests(unittest.TestCase):
 
     def test_actual_actual_isda_splits_leap_year(self) -> None:
         value = year_fraction(date(2019, 12, 31), date(2020, 1, 2), DayCount.ACT_ACT_ISDA)
-        self.assertEqual(value, Decimal(1) / 365 + Decimal(1) / 366)
+        with localcontext() as context:
+            context.prec = 34
+            expected = Decimal(1) / 365 + Decimal(1) / 366
+        self.assertEqual(value, expected)
 
     def test_day_count_conventions(self) -> None:
         start, end = date(2024, 1, 30), date(2024, 2, 29)
-        self.assertEqual(year_fraction(start, end, DayCount.ACT_360), Decimal(30) / 360)
-        self.assertEqual(year_fraction(start, end, DayCount.ACT_365F), Decimal(30) / 365)
-        self.assertEqual(year_fraction(start, end, DayCount.THIRTY_E_360), Decimal(29) / 360)
+        with localcontext() as context:
+            context.prec = 34
+            expected_30 = Decimal(30) / 360
+            expected_29 = Decimal(29) / 360
+            expected_365 = Decimal(30) / 365
+        self.assertEqual(year_fraction(start, end, DayCount.ACT_360), expected_30)
+        self.assertEqual(year_fraction(start, end, DayCount.ACT_365F), expected_365)
+        self.assertEqual(year_fraction(start, end, DayCount.THIRTY_E_360), expected_29)
+
+    def test_us_30_360_february_end_rules(self) -> None:
+        start, end = date(2024, 2, 29), date(2024, 3, 31)
+        with localcontext() as context:
+            context.prec = 34
+            us_fraction = year_fraction(start, end, DayCount.THIRTY_US_360)
+            euro_fraction = year_fraction(start, end, DayCount.THIRTY_E_360)
+            self.assertEqual(us_fraction, Decimal(30) / 360)
+            self.assertEqual(euro_fraction, Decimal(31) / 360)
+
+    def test_day_count_precision_ignores_callers_context(self) -> None:
+        start, end = date(2019, 12, 31), date(2020, 1, 2)
+        expected = year_fraction(start, end, DayCount.ACT_ACT_ISDA)
+        with localcontext() as context:
+            context.prec = 6
+            actual = year_fraction(start, end, DayCount.ACT_ACT_ISDA)
+        self.assertEqual(actual, expected)
 
 
 class PricingTests(unittest.TestCase):
@@ -48,10 +73,12 @@ class PricingTests(unittest.TestCase):
         self.assertEqual(result.clean_price, result.dirty_price)
         between_coupons = self.price(date(2025, 2, 15), Decimal("0.04"))
         self.assertGreater(between_coupons.accrued_interest, 0)
-        self.assertEqual(
-            between_coupons.clean_price + between_coupons.accrued_interest,
-            between_coupons.dirty_price,
-        )
+        with localcontext() as context:
+            context.prec = 34
+            self.assertEqual(
+                between_coupons.clean_price + between_coupons.accrued_interest,
+                between_coupons.dirty_price,
+            )
 
     def test_price_yield_round_trip(self) -> None:
         settlement = date(2025, 2, 15)
@@ -59,6 +86,68 @@ class PricingTests(unittest.TestCase):
         quoted_price = self.price(settlement, original_yield).clean_price
         recovered = solve_yield(self.bond, settlement, quoted_price)
         self.assertLess(abs(recovered - original_yield), Decimal("1e-10"))
+
+    def test_known_zero_coupon_price(self) -> None:
+        bond = Bond(
+            identifier="ZERO",
+            issue_date=date(2025, 1, 1),
+            maturity_date=date(2026, 1, 1),
+            face_value=Decimal("100"),
+            annual_coupon_rate=Decimal(0),
+            frequency=1,
+            day_count=DayCount.ACT_365F,
+        )
+        result = price_bond(
+            bond, date(2025, 1, 1), Decimal("0.1"),
+            Decimal(100), Decimal(1000), Decimal("-1")
+        )
+        with localcontext() as context:
+            context.prec = 34
+            expected = Decimal(100) / Decimal("1.1")
+        self.assertEqual(result.dirty_price, expected)
+
+    def test_coupon_bond_prices_at_par_when_coupon_matches_yield(self) -> None:
+        bond = Bond(
+            identifier="PAR",
+            issue_date=date(2024, 1, 30),
+            maturity_date=date(2027, 1, 30),
+            face_value=Decimal("100"),
+            annual_coupon_rate=Decimal("0.05"),
+            frequency=1,
+            day_count=DayCount.THIRTY_E_360,
+        )
+        result = price_bond(
+            bond, date(2024, 1, 30), Decimal("0.05"),
+            Decimal(100), Decimal(1000), Decimal("-1")
+        )
+        with localcontext() as context:
+            context.prec = 34
+            self.assertLess(abs(result.dirty_price - Decimal(100)), Decimal("1e-30"))
+
+    def test_pricing_uses_fixed_precision_independent_of_caller_context(self) -> None:
+        settlement = date(2025, 2, 15)
+        yield_rate = Decimal("0.04321")
+        expected = self.price(settlement, yield_rate)
+        expected_yield = solve_yield(self.bond, settlement, expected.clean_price)
+        with localcontext() as context:
+            context.prec = 6
+            actual = self.price(settlement, yield_rate)
+            actual_yield = solve_yield(self.bond, settlement, expected.clean_price)
+        self.assertEqual(actual.dirty_price, expected.dirty_price)
+        self.assertEqual(actual.clean_price, expected.clean_price)
+        self.assertEqual(actual.demand_quantity, expected.demand_quantity)
+        self.assertEqual(actual_yield, expected_yield)
+
+    def test_dv01_matches_central_finite_difference(self) -> None:
+        settlement = date(2025, 2, 15)
+        yield_rate = Decimal("0.04321")
+        bump = Decimal("0.0001")
+        center = self.price(settlement, yield_rate)
+        down = self.price(settlement, yield_rate - bump).dirty_price
+        up = self.price(settlement, yield_rate + bump).dirty_price
+        finite_difference = (down - up) / 2
+        relative_error = abs(finite_difference - center.dv01) / center.dv01
+        self.assertLess(relative_error, Decimal("0.000001"))
 
     def test_price_monotonicity_and_positive_risk_metrics(self) -> None:
         low_yield = self.price(date(2025, 2, 15), Decimal("0.03"))
@@ -95,6 +184,8 @@ class PricingTests(unittest.TestCase):
     def test_yield_solver_rejects_unattainable_price(self) -> None:
         with self.assertRaises(ValueError):
             solve_yield(self.bond, date(2025, 2, 15), Decimal("1e100"))
+        with self.assertRaises(ValueError):
+            solve_yield(self.bond, date(2025, 2, 15), Decimal("NaN"))
 
 
 if __name__ == "__main__":

@@ -1,8 +1,10 @@
 import calendar
 from datetime import date
-from decimal import Decimal
+from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
 
 from .models import DayCount
+
+_CALCULATION_CONTEXT = Context(prec=34, rounding=ROUND_HALF_EVEN)
 
 
 def add_months(anchor: date, offset: int) -> date:
@@ -27,6 +29,11 @@ def coupon_schedule(issue_date: date, maturity_date: date, frequency: int) -> li
 
 
 def year_fraction(start: date, end: date, convention: DayCount) -> Decimal:
+    with localcontext(_CALCULATION_CONTEXT):
+        return _year_fraction(start, end, convention)
+
+
+def _year_fraction(start: date, end: date, convention: DayCount) -> Decimal:
     if end < start:
         raise ValueError("end date must be on or after start date")
     if end == start:
@@ -40,6 +47,26 @@ def year_fraction(start: date, end: date, convention: DayCount) -> Decimal:
         start_day = min(start.day, 30)
         end_day = min(end.day, 30)
         days = (end.year - start.year) * 360 + (end.month - start.month) * 30 + end_day - start_day
+        return Decimal(days) / Decimal(360)
+    if convention is DayCount.THIRTY_US_360:
+        start_is_february_end = (
+            start.month == 2 and start.day == calendar.monthrange(start.year, start.month)[1]
+        )
+        end_is_february_end = (
+            end.month == 2 and end.day == calendar.monthrange(end.year, end.month)[1]
+        )
+        start_day = 30 if start.day == 31 or start_is_february_end else start.day
+        end_day = end.day
+        if end_is_february_end and start_is_february_end:
+            end_day = 30
+        elif end_day == 31 and start_day >= 30:
+            end_day = 30
+        days = (
+            (end.year - start.year) * 360
+            + (end.month - start.month) * 30
+            + end_day
+            - start_day
+        )
         return Decimal(days) / Decimal(360)
     if convention is DayCount.ACT_ACT_ISDA:
         total = Decimal(0)

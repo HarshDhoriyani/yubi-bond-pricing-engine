@@ -9,6 +9,7 @@ class DayCount(StrEnum):
     ACT_360 = "ACT/360"
     ACT_365F = "ACT/365F"
     THIRTY_E_360 = "30E/360"
+    THIRTY_US_360 = "30/360_US"
 
 
 @dataclass(frozen=True, slots=True)

@@ -34,9 +34,11 @@ yield and $f$ is coupon frequency. Clean price is dirty price less accrued
 interest. The constant-elasticity estimate is
 $Q(P)=Q_r(P/P_r)^\epsilon$, for positive
 prices and non-positive elasticity. A monotone bisection solver inverts clean
-price to yield. Immutable dataclasses, `Decimal`, and standard-library date
-arithmetic avoid binary-float money calculations and external dependency drift.
-Supported day counts: ACT/ACT ISDA, ACT/360, ACT/365F, and 30E/360.
+price to yield. Immutable dataclasses and standard-library date arithmetic use a
+fixed 34-digit `Decimal` context, avoiding binary-float calculations and
+caller-dependent precision. Bounded caches reuse immutable coupon periods and
+settlement cash-flow times across repeated quotes.
+Supported day counts: ACT/ACT ISDA, ACT/360, ACT/365F, 30E/360, and 30/360 US.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
@@ -46,30 +48,34 @@ issue and before maturity. Cash flows after settlement only are discounted;
 clean + accrued equals dirty; price decreases as yield rises; demand is positive
 for positive price. Coupon dates are generated from the maturity anchor to avoid
 month-end drift. Tests cover leap-year ACT/ACT, month-end schedules, coupon-date
-accrual, price/yield round trip, monotonicity, invalid settlement/yield/demand,
-and out-of-range inversion. Pricing is stateless and safe to call concurrently;
-the CLI itself is single-process.
+accrual, zero-coupon price parity, price/yield round trip, caller-independent
+precision, monotonicity, DV01 versus a central finite difference, invalid
+settlement/yield/demand, and out-of-range inversion. Pricing is stateless and
+safe to call concurrently; the CLI itself is single-process.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-The benchmark ran 5,000 warm in-process prices for the synthetic USD 100 face,
-5% semiannual bullet sample (ACT/ACT ISDA; 4.75% yield): p50 1.110 ms, p95
-2.212 ms, estimated single-thread throughput 780 prices/s. Environment:
-Python 3.12.3 on Windows 11 build 26300, Intel64 Family 6 Model 140. This is a
-machine-specific microbenchmark, not a portable SLA. Re-run
-`python benchmarks/benchmark.py` on the reviewer machine. No live market or
-execution data is used; do not interpret the sample as investment advice.
+Across two runs, the varied synthetic workload measured p50 3.65–3.96 ms, p95
+18.83–20.35 ms, and estimated single-thread throughput 159–173 prices/s.
+Each run measured 5,000 in-process prices across 1,000 synthetic bonds after
+100 warm-up prices, with 2–20-year maturities, coupon frequencies 1/2/4/6/12,
+and all five supported day counts. Remaining cash flows averaged 54.2 per bond
+and maxed at 238. Environment: Python 3.12.3 on Windows 11 build 26300, Intel64
+Family 6 Model 140. This machine-specific microbenchmark is not a portable SLA.
+Re-run `python benchmarks/benchmark.py` on the reviewer machine. No live market
+or execution data is used; do not interpret the sample as investment advice.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
 Decimal and explicit per-flow discounting prioritize deterministic auditability
 over vectorized speed. Work per instrument scales linearly with remaining coupon
-count; the yield solver repeats that valuation up to its iteration cap. At 10×
-instrument throughput, parallelize across instruments and batch market-data
-reads; profile first. A shared cache for immutable schedules and a separately
-validated native/vectorized pricing kernel are later options. This prototype
-omits production calendars, settlement/ex-coupon adjustments, credit curves,
-and streaming market-data controls.
+count; the yield solver repeats that valuation up to its iteration cap. Bounded
+LRU caches trade memory for reuse of immutable coupon periods and settlement
+times. At 10× instrument throughput, profile first, then consider batch
+processing and parallelism across instruments or a separately validated
+native/vectorized kernel. This prototype omits production calendars,
+settlement/ex-coupon adjustments, credit curves, and streaming market-data
+controls.
 
 ## 8. AI Assistance Audit Log
 
