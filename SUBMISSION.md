@@ -74,7 +74,8 @@ and streaming market-data controls.
 
 Development used Copilot SDK in VS Code; the underlying model identifier is not
 exposed in this environment. No third-party library or generated market data was
-used. During schedule design, an AI-assisted draft
-approach of repeatedly adding one month would drift from month-end dates (for
-example, January 31 → February 28 → March 28). The diagnosis was to derive each
-date from the original maturity anchor; the month-end test verifies the fix.
+used. An initial generated test incorrectly expected 30E/360 to count
+2024-01-30 through 2024-02-29 as 30 days; checking the convention showed the
+correct fraction is 29/360, and the test was fixed. An initial demand test also
+compared identical prices, so it did not test elasticity; it now varies yield
+and verifies that demand falls when price rises under negative elasticity.
