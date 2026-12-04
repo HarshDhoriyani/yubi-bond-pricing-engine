@@ -50,7 +50,8 @@ are `ACT/ACT_ISDA`, `ACT/360`, `ACT/365F`, and `30E/360`. Coupon amounts are
 face value × annual coupon rate × the selected convention's fraction over each
 coupon period, which also defines stub coupons and accrued interest. The
 constant-elasticity demand model is
-`Q(P) = Q_ref × (P / P_ref)^epsilon`; reference price and quantity must be
+$Q(P) = Q_{\mathrm{ref}}\left(\frac{P}{P_{\mathrm{ref}}}\right)^\epsilon$;
+reference price and quantity must be
 positive; elasticity must be non-positive. The CLI reports estimated demand,
 not an execution or profit guarantee.
 

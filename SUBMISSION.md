@@ -28,10 +28,11 @@ automated evaluation and integration.
 
 ## 4. System Architecture & Technical Approach
 
-For cash flow \(C_i\) paid at \(t_i\) years after settlement, dirty price is
-\(\sum_i C_i(1+y/f)^{-f t_i}\), where \(y\) is annual nominal yield and \(f\)
-coupon frequency. Clean price is dirty price less accrued interest. The
-constant-elasticity estimate is \(Q(P)=Q_r(P/P_r)^\epsilon\), for positive
+For cash flow $C_i$ paid at $t_i$ years after settlement, dirty price is
+$P_{\mathrm{dirty}}=\sum_i C_i(1+y/f)^{-f t_i}$, where $y$ is annual nominal
+yield and $f$ is coupon frequency. Clean price is dirty price less accrued
+interest. The constant-elasticity estimate is
+$Q(P)=Q_r(P/P_r)^\epsilon$, for positive
 prices and non-positive elasticity. A monotone bisection solver inverts clean
 price to yield. Immutable dataclasses, `Decimal`, and standard-library date
 arithmetic avoid binary-float money calculations and external dependency drift.
