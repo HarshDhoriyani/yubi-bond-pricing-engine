@@ -1,0 +1,55 @@
+import calendar
+from datetime import date
+from decimal import Decimal
+
+from .models import DayCount
+
+
+def add_months(anchor: date, offset: int) -> date:
+    month_index = anchor.year * 12 + anchor.month - 1 + offset
+    year, month_zero_based = divmod(month_index, 12)
+    month = month_zero_based + 1
+    day = min(anchor.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def coupon_schedule(issue_date: date, maturity_date: date, frequency: int) -> list[date]:
+    months_per_period = 12 // frequency
+    reverse_dates: list[date] = []
+    period = 1
+    while True:
+        coupon_date = add_months(maturity_date, -period * months_per_period)
+        if coupon_date <= issue_date:
+            break
+        reverse_dates.append(coupon_date)
+        period += 1
+    return [issue_date, *reversed(reverse_dates), maturity_date]
+
+
+def year_fraction(start: date, end: date, convention: DayCount) -> Decimal:
+    if end < start:
+        raise ValueError("end date must be on or after start date")
+    if end == start:
+        return Decimal(0)
+
+    if convention is DayCount.ACT_360:
+        return Decimal((end - start).days) / Decimal(360)
+    if convention is DayCount.ACT_365F:
+        return Decimal((end - start).days) / Decimal(365)
+    if convention is DayCount.THIRTY_E_360:
+        start_day = min(start.day, 30)
+        end_day = min(end.day, 30)
+        days = (end.year - start.year) * 360 + (end.month - start.month) * 30 + end_day - start_day
+        return Decimal(days) / Decimal(360)
+    if convention is DayCount.ACT_ACT_ISDA:
+        total = Decimal(0)
+        cursor = start
+        while cursor < end:
+            segment_end = (
+                end if cursor.year == 9999 else min(end, date(cursor.year + 1, 1, 1))
+            )
+            denominator = 366 if calendar.isleap(cursor.year) else 365
+            total += Decimal((segment_end - cursor).days) / Decimal(denominator)
+            cursor = segment_end
+        return total
+    raise ValueError(f"unsupported day-count convention: {convention}")

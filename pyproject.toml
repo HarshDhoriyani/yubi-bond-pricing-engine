@@ -1,0 +1,6 @@
+[project]
+name = "yubi-bond-pricing"
+version = "1.0.0"
+description = "Deterministic fixed-rate bond pricing engine"
+requires-python = "==3.12.3"
+dependencies = []
