@@ -8,6 +8,7 @@ class DayCount(StrEnum):
     ACT_ACT_ISDA = "ACT/ACT_ISDA"
     ACT_360 = "ACT/360"
     ACT_365F = "ACT/365F"
+    ACT_ACT_ICMA = "ACT/ACT_ICMA"
     THIRTY_E_360 = "30E/360"
     THIRTY_US_360 = "30/360_US"
 

@@ -38,7 +38,11 @@ price to yield. Immutable dataclasses and standard-library date arithmetic use a
 fixed 34-digit `Decimal` context, avoiding binary-float calculations and
 caller-dependent precision. Bounded caches reuse immutable coupon periods and
 settlement cash-flow times across repeated quotes.
-Supported day counts: ACT/ACT ISDA, ACT/360, ACT/365F, 30E/360, and 30/360 US.
+Supported day counts: ACT/ACT ISDA, ACT/ACT ICMA, ACT/360, ACT/365F, 30E/360,
+and 30/360 US.
+ACT/ACT ICMA divides actual days by the maturity-anchored reference coupon
+period and coupon frequency; stub accrual and discount times are split over
+their applicable quasi-periods.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
@@ -49,17 +53,18 @@ clean + accrued equals dirty; price decreases as yield rises; demand is positive
 for positive price. Coupon dates are generated from the maturity anchor to avoid
 month-end drift. Tests cover leap-year ACT/ACT, month-end schedules, coupon-date
 accrual, zero-coupon price parity, price/yield round trip, caller-independent
-precision, monotonicity, DV01 versus a central finite difference, invalid
+precision, ICMA short-stub coupon/accrual and discount timing, 30E/360 versus US
+30/360, monotonicity, DV01 versus a central finite difference, invalid
 settlement/yield/demand, and out-of-range inversion. Pricing is stateless and
 safe to call concurrently; the CLI itself is single-process.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-Across two runs, the varied synthetic workload measured p50 3.65–3.96 ms, p95
-18.83–20.35 ms, and estimated single-thread throughput 159–173 prices/s.
+Across two runs, the varied synthetic workload measured p50 4.25–4.72 ms, p95
+22.17–25.16 ms, and estimated single-thread throughput 126–140 prices/s.
 Each run measured 5,000 in-process prices across 1,000 synthetic bonds after
 100 warm-up prices, with 2–20-year maturities, coupon frequencies 1/2/4/6/12,
-and all five supported day counts. Remaining cash flows averaged 54.2 per bond
+and all six supported day counts. Remaining cash flows averaged 54.2 per bond
 and maxed at 238. Environment: Python 3.12.3 on Windows 11 build 26300, Intel64
 Family 6 Model 140. This machine-specific microbenchmark is not a portable SLA.
 Re-run `python benchmarks/benchmark.py` on the reviewer machine. No live market

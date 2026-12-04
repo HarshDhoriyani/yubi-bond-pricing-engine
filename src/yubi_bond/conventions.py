@@ -28,16 +28,65 @@ def coupon_schedule(issue_date: date, maturity_date: date, frequency: int) -> li
     return [issue_date, *reversed(reverse_dates), maturity_date]
 
 
-def year_fraction(start: date, end: date, convention: DayCount) -> Decimal:
+def year_fraction(
+    start: date,
+    end: date,
+    convention: DayCount,
+    *,
+    reference_period_start: date | None = None,
+    reference_period_end: date | None = None,
+    frequency: int | None = None,
+) -> Decimal:
     with localcontext(_CALCULATION_CONTEXT):
-        return _year_fraction(start, end, convention)
+        return _year_fraction(
+            start,
+            end,
+            convention,
+            reference_period_start,
+            reference_period_end,
+            frequency,
+        )
 
 
-def _year_fraction(start: date, end: date, convention: DayCount) -> Decimal:
+def _year_fraction(
+    start: date,
+    end: date,
+    convention: DayCount,
+    reference_period_start: date | None,
+    reference_period_end: date | None,
+    frequency: int | None,
+) -> Decimal:
     if end < start:
         raise ValueError("end date must be on or after start date")
     if end == start:
         return Decimal(0)
+
+    if convention is DayCount.ACT_ACT_ICMA:
+        if (
+            reference_period_start is None
+            or reference_period_end is None
+            or frequency not in {1, 2, 3, 4, 6, 12}
+        ):
+            raise ValueError(
+                "ACT/ACT_ICMA requires a reference period and supported coupon frequency"
+            )
+        reference_days = (reference_period_end - reference_period_start).days
+        if (
+            reference_days <= 0
+            or not reference_period_start <= start <= end <= reference_period_end
+        ):
+            raise ValueError("dates must lie within a valid ACT/ACT_ICMA reference period")
+        return (
+            Decimal((end - start).days)
+            / Decimal(reference_days)
+            / Decimal(frequency)
+        )
+
+    if any(
+        value is not None
+        for value in (reference_period_start, reference_period_end, frequency)
+    ):
+        raise ValueError("reference-period arguments are only valid for ACT/ACT_ICMA")
 
     if convention is DayCount.ACT_360:
         return Decimal((end - start).days) / Decimal(360)

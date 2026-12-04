@@ -75,7 +75,7 @@ def main() -> None:
     print(
         "Workload: 5,000 measured in-process prices across 1,000 synthetic bonds "
         "after 100 warm-up prices; 2-20 year maturities, 1/2/4/6/12 frequencies, "
-        "five day counts"
+        "six day counts"
     )
     print(
         f"Remaining coupon flows per bond: min {min(flow_counts)}, "

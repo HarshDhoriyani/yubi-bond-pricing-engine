@@ -41,6 +41,20 @@ class ConventionTests(unittest.TestCase):
             self.assertEqual(us_fraction, Decimal(30) / 360)
             self.assertEqual(euro_fraction, Decimal(31) / 360)
 
+    def test_act_act_icma_requires_reference_period_and_frequency(self) -> None:
+        start, end = date(2024, 1, 31), date(2024, 7, 31)
+        fraction = year_fraction(
+            start,
+            end,
+            DayCount.ACT_ACT_ICMA,
+            reference_period_start=start,
+            reference_period_end=end,
+            frequency=2,
+        )
+        self.assertEqual(fraction, Decimal("0.5"))
+        with self.assertRaises(ValueError):
+            year_fraction(start, end, DayCount.ACT_ACT_ICMA)
+
     def test_day_count_precision_ignores_callers_context(self) -> None:
         start, end = date(2019, 12, 31), date(2020, 1, 2)
         expected = year_fraction(start, end, DayCount.ACT_ACT_ISDA)
@@ -123,6 +137,52 @@ class PricingTests(unittest.TestCase):
         with localcontext() as context:
             context.prec = 34
             self.assertLess(abs(result.dirty_price - Decimal(100)), Decimal("1e-30"))
+
+    def test_act_act_icma_short_first_coupon_stub(self) -> None:
+        bond = Bond(
+            identifier="ICMA-STUB",
+            issue_date=date(2024, 2, 29),
+            maturity_date=date(2025, 1, 31),
+            face_value=Decimal("100"),
+            annual_coupon_rate=Decimal("0.06"),
+            frequency=2,
+            day_count=DayCount.ACT_ACT_ICMA,
+        )
+        result = price_bond(
+            bond, date(2024, 2, 29), Decimal("0.04"),
+            Decimal(100), Decimal(1000), Decimal("-1")
+        )
+        with localcontext() as context:
+            context.prec = 34
+            first_stub_fraction = Decimal(153) / Decimal(182) / Decimal(2)
+            first_payment_time = first_stub_fraction
+            maturity_time = first_stub_fraction + Decimal("0.5")
+            first_coupon = Decimal(100) * Decimal("0.06") * first_stub_fraction
+            expected = (
+                first_coupon / (Decimal("1.02") ** (Decimal(2) * first_payment_time))
+                + Decimal("103")
+                / (Decimal("1.02") ** (Decimal(2) * maturity_time))
+            )
+            self.assertLess(abs(result.dirty_price - expected), Decimal("1e-30"))
+
+        settled = price_bond(
+            bond, date(2024, 5, 31), Decimal("0.04"),
+            Decimal(100), Decimal(1000), Decimal("-1")
+        )
+        with localcontext() as context:
+            context.prec = 34
+            first_coupon = Decimal(100) * Decimal("0.06") * Decimal(153) / Decimal(364)
+            accrued = Decimal(100) * Decimal("0.06") * Decimal(92) / Decimal(364)
+            first_payment_time = Decimal(61) / Decimal(364)
+            maturity_time = first_payment_time + Decimal("0.5")
+            expected_dirty = (
+                first_coupon / (Decimal("1.02") ** (Decimal(2) * first_payment_time))
+                + Decimal("103") / (Decimal("1.02") ** (Decimal(2) * maturity_time))
+            )
+            self.assertLess(abs(settled.dirty_price - expected_dirty), Decimal("1e-30"))
+            self.assertLess(abs(settled.accrued_interest - accrued), Decimal("1e-30"))
+        recovered_yield = solve_yield(bond, date(2024, 5, 31), settled.clean_price)
+        self.assertLess(abs(recovered_yield - Decimal("0.04")), Decimal("1e-10"))
 
     def test_pricing_uses_fixed_precision_independent_of_caller_context(self) -> None:
         settlement = date(2025, 2, 15)

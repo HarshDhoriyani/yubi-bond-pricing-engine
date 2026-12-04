@@ -36,7 +36,7 @@ python benchmarks/benchmark.py
 ## Execution flow
 
 1. Parse and validate the instrument and market input from JSON.
-2. Generate maturity-anchored coupon dates, including a short/long first stub.
+2. Generate maturity-anchored coupon dates, including a short first stub.
 3. Calculate accrued interest and coupon/principal cash flows under the selected
    day-count convention.
 4. Discount post-settlement flows using annual nominal yield compounded at the
@@ -46,9 +46,12 @@ python benchmarks/benchmark.py
 ## Input conventions
 
 Rates and yields are annual decimals (`0.05` means 5%). The supported day counts
-are `ACT/ACT_ISDA`, `ACT/360`, `ACT/365F`, `30E/360`, and `30/360_US`. Coupon amounts are
+are `ACT/ACT_ISDA`, `ACT/ACT_ICMA`, `ACT/360`, `ACT/365F`, `30E/360`, and
+`30/360_US`. Coupon amounts are
 face value × annual coupon rate × the selected convention's fraction over each
-coupon period, which also defines stub coupons and accrued interest. The
+coupon period, which also defines stub coupons and accrued interest. ACT/ACT
+ICMA uses maturity-anchored quasi-coupon reference periods for stub accrual and
+settlement-to-payment discount times. The
 constant-elasticity demand model is
 $Q(P) = Q_{\mathrm{ref}}\left(\frac{P}{P_{\mathrm{ref}}}\right)^\epsilon$;
 reference price and quantity must be positive; elasticity must be non-positive.
